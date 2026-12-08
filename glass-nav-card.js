@@ -3,7 +3,7 @@
  * https://github.com/mrcouscous49-ui/glass-nav-card
  */
 
-const VERSION = "0.3.0";
+const VERSION = "0.4.0";
 const DEFAULT_ACCENT = [212, 232, 138];
 
 const STRINGS = {
@@ -19,6 +19,7 @@ const STRINGS = {
     tab: "onglet",
     show_edit: "Bouton « Modifier le tableau de bord »",
     show_badge: "Pastille des mises à jour sur Paramètres",
+    reserve_space: "Décaler le tableau de bord (pas de chevauchement)",
     show_views: "Onglets de ce tableau de bord",
     show_panels: "Pages de la barre latérale de HA",
     hide_sidebar: "Masquer la barre latérale de HA",
@@ -40,6 +41,7 @@ const STRINGS = {
     tab: "view",
     show_edit: "\"Edit dashboard\" button",
     show_badge: "Update badge on Settings",
+    reserve_space: "Shift the dashboard (no overlap)",
     show_views: "This dashboard's views",
     show_panels: "Home Assistant sidebar pages",
     hide_sidebar: "Hide the Home Assistant sidebar",
@@ -126,6 +128,21 @@ const HIDE_SIDEBAR_DRAWER_CSS = `
   wa-drawer, .sidebar-shell, aside.mdc-drawer { display: none !important; }
   .app-content, .mdc-drawer-app-content { padding-inline-start: 0 !important; margin-inline-start: 0 !important; width: 100% !important; }
 `;
+// Place réservée à la barre : le contenu du tableau de bord est décalé au lieu d'être recouvert.
+// PC / tablette : marge du côté de la barre (16 px + 56 px + 16 px). Téléphone : marge en bas, ou sur le côté.
+const reserveCss = (side, mobileBottom) => {
+  const edge = side === "right" ? "end" : "start";
+  return `
+  #view { box-sizing: border-box; }
+  @media (min-width: 601px) {
+    #view { padding-inline-${edge}: 88px !important; }
+  }
+  @media (max-width: 600px) {
+    #view { ${mobileBottom ? "padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)) !important;" : `padding-inline-${edge}: 80px !important;`} }
+  }
+`;
+};
+
 const HIDE_HEADER_CSS = `
   .header { display: none !important; }
   #view {
@@ -515,7 +532,6 @@ const GlassNav = {
     const off = this.bypass || editing;
     this.restore();
     this._dodgeSidebar(off);
-    if (off) return;
     const add = (root, css) => {
       if (!root) return;
       const st = document.createElement("style");
@@ -524,6 +540,11 @@ const GlassNav = {
       root.append(st);
       this.hidden.push(st);
     };
+    // La place pour la barre est gardée aussi en mode édition (la barre reste affichée).
+    if (cfg.reserve_space !== false) {
+      add(this.owner?._huiRoot()?.shadowRoot, reserveCss(cfg.position, cfg.mobile_bottom !== false));
+    }
+    if (off) return;
     if (cfg.hide_sidebar !== false) {
       const main = document.querySelector("home-assistant")?.shadowRoot?.querySelector("home-assistant-main")?.shadowRoot;
       add(main, HIDE_SIDEBAR_MAIN_CSS);
@@ -743,7 +764,7 @@ const NAV_SCHEMA = [
   { name: "visible_items", selector: { select: { multiple: true, mode: "list", options: [] } } },
   pairOf(bool("hide_sidebar"), bool("hide_header")),
   pairOf(bool("show_edit"), bool("show_badge")),
-  pairOf({ name: "position", selector: { select: { mode: "dropdown", options: ["left", "right"] } } }, bool("mobile_bottom")),
+  pairOf({ name: "position", selector: { select: { mode: "dropdown", options: ["left", "right"] } } }, bool("mobile_bottom"), bool("reserve_space")),
   { name: "color", selector: { color_rgb: {} } },
   pairOf(
     { name: "blur", selector: { number: { min: 0, max: 40, step: 1, mode: "slider", unit_of_measurement: "px" } } },
@@ -770,7 +791,7 @@ class GlassNavCardEditor extends GlassBaseEditor {
     return availableItems(this._config || {}, this._hass, owner?._dashboard(), base).flat();
   }
   get _defaults() {
-    return { show_views: true, show_panels: true, hide_sidebar: true, hide_header: true, show_edit: true, show_badge: true, position: "left", mobile_bottom: true, color: [212, 232, 138], blur: 20, opacity: 12 };
+    return { show_views: true, show_panels: true, hide_sidebar: true, hide_header: true, show_edit: true, show_badge: true, reserve_space: true, position: "left", mobile_bottom: true, color: [212, 232, 138], blur: 20, opacity: 12 };
   }
   _toForm(config) {
     const { icon, hide_items, ...rest } = config;
